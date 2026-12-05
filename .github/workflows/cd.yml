@@ -1,0 +1,210 @@
+
+name: Deploy to DigitalOcean
+
+# Trigger after Docker images have been published
+on:
+  workflow_run:
+    workflows:
+      - "Publish images on DockerHub"
+    types:
+      - completed
+    branches:
+      - main
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: production-deployment
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'workflow_run' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+
+    runs-on: ubuntu-latest
+    environment: production
+
+    steps:
+      - name: Download metadata from the successful publishing run
+        uses: actions/download-artifact@v4
+        with:
+          name: release-metadata
+          path: ${{ runner.temp }}/release-metadata
+          github-token: ${{ github.token }}
+          run-id: ${{ github.event.workflow_run.id }}
+
+      - name: Validate published image tag
+        id: release
+        shell: bash
+        run: |
+          set -euo pipefail
+          IMAGE_TAG=$(cat "$RUNNER_TEMP/release-metadata/image-tag.txt")
+          if [[ ! "$IMAGE_TAG" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "Invalid image tag: expected a full commit SHA"
+            exit 1
+          fi
+          echo "image_tag=$IMAGE_TAG" >> "$GITHUB_OUTPUT"
+
+      # 1. Checkout the commit that passed CI
+      - name: Checkout deployment files
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.release.outputs.image_tag }}
+          persist-credentials: false
+
+      # 2. Temporarily allow SSH from the GitHub runner
+      - name: Temporarily allow GitHub runner SSH
+        id: firewall
+        env:
+          DO_TOKEN: ${{ secrets.DIGITALOCEAN_TOKEN }}
+          FIREWALL_ID: ${{ vars.DO_FIREWALL_ID }}
+        run: |
+          set -euo pipefail
+
+          RUNNER_IP=$(curl -fsS -4 --max-time 10 https://api.ipify.org)
+          RUNNER_CIDR="${RUNNER_IP}/32"
+
+          echo "Runner IP: $RUNNER_CIDR"
+
+          jq -n --arg cidr "$RUNNER_CIDR" \
+            '{inbound_rules: [{
+              protocol: "tcp",
+              ports: "22",
+              sources: {addresses: [$cidr]}
+            }]}' > /tmp/ssh-rule.json
+
+          # Mark the API operation as attempted for cleanup
+          echo "attempted=true" >> "$GITHUB_OUTPUT"
+          echo "RUNNER_CIDR=$RUNNER_CIDR" >> "$GITHUB_ENV"
+
+          curl -fsS --retry 3 \
+            -X POST \
+            -H "Authorization: Bearer $DO_TOKEN" \
+            -H "Content-Type: application/json" \
+            --data-binary @/tmp/ssh-rule.json \
+            "https://api.digitalocean.com/v2/firewalls/$FIREWALL_ID/rules"
+
+      # 3. Configure SSH authentication
+      - name: Configure SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.DROPLET_SSH_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.DROPLET_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+
+      # 4. Wait for firewall rules to take effect
+      - name: Wait for SSH access
+        env:
+          SSH_HOST: ${{ secrets.DROPLET_HOST }}
+          SSH_USER: ${{ vars.DROPLET_USER }}
+        run: |
+          set -euo pipefail
+
+          for attempt in {1..12}; do
+            if ssh -o BatchMode=yes \
+                   -o ConnectTimeout=5 \
+                   "${SSH_USER}@${SSH_HOST}" true; then
+              echo "SSH connection established"
+              exit 0
+            fi
+
+            echo "SSH not ready (attempt $attempt/12)"
+            sleep 5
+          done
+
+          echo "Failed to connect to Droplet"
+          exit 1
+
+      # 5. Transfer Docker Compose configuration
+      - name: Copy Compose file to Droplet
+        env:
+          SSH_HOST: ${{ secrets.DROPLET_HOST }}
+          SSH_USER: ${{ vars.DROPLET_USER }}
+        run: |
+          set -euo pipefail
+
+          scp docker-compose-deployment.yml \
+            "${SSH_USER}@${SSH_HOST}:/opt/expense-manager/docker-compose-deployment.yml"
+
+      # 6. Pull images and deploy containers
+      - name: Deploy containers
+        env:
+          IMAGE_TAG: ${{ steps.release.outputs.image_tag }}
+          SSH_HOST: ${{ secrets.DROPLET_HOST }}
+          SSH_USER: ${{ vars.DROPLET_USER }}
+        run: |
+          set -euo pipefail
+
+          # IMAGE_TAG was validated as hexadecimal before passing it to SSH.
+          ssh "${SSH_USER}@${SSH_HOST}" "bash -se -- '$IMAGE_TAG'" << 'EOF'
+            set -euo pipefail
+            export IMAGE_TAG="$1"
+            cd /opt/expense-manager
+
+            if [ ! -f .env ]; then
+              echo "Error: Production .env file is missing"
+              exit 1
+            fi
+
+            docker compose -f docker-compose-deployment.yml config --quiet
+
+            docker compose -f docker-compose-deployment.yml pull
+
+            docker compose -f docker-compose-deployment.yml \
+              up -d --wait --wait-timeout 120
+
+            docker compose -f docker-compose-deployment.yml ps
+          EOF
+
+      # 7. Remove temporary SSH access, even after failure
+      - name: Remove temporary SSH access
+        if: ${{ always() && steps.firewall.outputs.attempted == 'true' }}
+        env:
+          DO_TOKEN: ${{ secrets.DIGITALOCEAN_TOKEN }}
+          FIREWALL_ID: ${{ vars.DO_FIREWALL_ID }}
+        run: |
+          set -euo pipefail
+
+          jq -n --arg cidr "$RUNNER_CIDR" \
+            '{inbound_rules: [{
+              protocol: "tcp",
+              ports: "22",
+              sources: {addresses: [$cidr]}
+            }]}' > /tmp/ssh-rule.json
+
+          curl -fsS --retry 3 \
+            -X DELETE \
+            -H "Authorization: Bearer $DO_TOKEN" \
+            -H "Content-Type: application/json" \
+            --data-binary @/tmp/ssh-rule.json \
+            "https://api.digitalocean.com/v2/firewalls/$FIREWALL_ID/rules"
+
+      # 8. Verify application health
+      - name: Verify deployment
+        env:
+          APP_URL: ${{ vars.APP_URL }}
+        run: |
+          set -euo pipefail
+
+          curl --fail --silent --show-error \
+            --retry 5 \
+            --retry-delay 3 \
+            --retry-connrefused \
+            "$APP_URL/actuator/health"
+            jq -e '.status == "UP"'
+
+          echo "Deployment health check passed"

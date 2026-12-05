@@ -9,7 +9,6 @@ on:
       - completed
     branches:
       - main
-      - develop
 
 permissions:
   contents: read    # read permissions for the Github repository
@@ -53,3 +52,16 @@ jobs:
           tags: |
             ${{ vars.DOCKERHUB_USERNAME }}/expense-manager-frontend:latest
             ${{ vars.DOCKERHUB_USERNAME }}/expense-manager-frontend:${{ github.event.workflow_run.head_sha }}
+
+      - name: Record published image tag
+        env:
+          IMAGE_TAG: ${{ github.event.workflow_run.head_sha }}
+        run: printf '%s\n' "$IMAGE_TAG" > image-tag.txt
+
+      - name: Upload release metadata
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-metadata
+          path: image-tag.txt
+          if-no-files-found: error
+          overwrite: true

@@ -7,4 +7,12 @@ target/
 .DS_Store
 *.tmp
 .vscode/
+**/.terraform/
+**/*.tfstate
+**/*.tfstate.*
+**/*.tfvars
+**/*.tfplan
+**/crash.log
+**/crash.*.log
+!**/.terraform.lock.hcl
 

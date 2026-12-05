@@ -17,7 +17,7 @@ services:
     restart: unless-stopped
 
   backend:
-    image: ${DOCKERHUB_USERNAME}/expense-manager-backend:latest
+    image: ${DOCKERHUB_USERNAME}/expense-manager-backend:${IMAGE_TAG}
     container_name: expense_manager_backend
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://database:5432/${POSTGRES_DB}
@@ -39,7 +39,7 @@ services:
 
   frontend:
     container_name: expense_manager_frontend
-    image: ${DOCKERHUB_USERNAME}/expense-manager-frontend:latest
+    image: ${DOCKERHUB_USERNAME}/expense-manager-frontend:${IMAGE_TAG}
     ports:
       - "80:80"
     depends_on:

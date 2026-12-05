@@ -1,0 +1,27 @@
+#cloud-config
+
+package_update: true
+package_upgrade: true
+
+users:
+  - default
+  - name: deploy
+    gecos: Expense Manager Deployment User
+    shell: /bin/bash
+    sudo: "ALL=(ALL) NOPASSWD:ALL"
+    lock_passwd: true
+    ssh_authorized_keys:
+      - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKz2tgpcRWhGmF0wxOh1fZU0ZJbtHff3cnQ0pf9IKb4c expense-manager-deployment
+
+ssh_pwauth: false
+disable_root: true
+
+packages:
+  - docker.io
+  - docker-compose-v2
+
+runcmd:
+  - systemctl enable --now docker
+  - usermod -aG docker deploy
+  - mkdir -p /opt/expense-manager
+  - chown deploy:deploy /opt/expense-manager

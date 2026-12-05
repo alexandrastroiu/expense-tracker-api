@@ -204,7 +204,7 @@ jobs:
             --retry 5 \
             --retry-delay 3 \
             --retry-connrefused \
-            "$APP_URL/actuator/health"
+            "$APP_URL/actuator/health" |
             jq -e '.status == "UP"'
 
           echo "Deployment health check passed"

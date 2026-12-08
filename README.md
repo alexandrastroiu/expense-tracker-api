@@ -57,7 +57,8 @@ The application has been deployed to a DigitalOcean Droplet using HTTP. Terrafor
 * Security: Spring Security, JWT, BCrypt
 * Persistence: Spring Data JPA (Hibernate), PostgreSQL 17
 * Database migrations: Flyway
-* Testing: JUnit, Mockito, MockMvc, Testcontainers, Postman
+* Backend testing: JUnit, Mockito, MockMvc, Testcontainers
+* API testing: Postman, Newman
 * API documentation: OpenAPI
 * Containers: Docker, Docker Compose
 * Frontend: React 19, TypeScript, Vite, Lucide icons
@@ -65,7 +66,7 @@ The application has been deployed to a DigitalOcean Droplet using HTTP. Terrafor
 * Web server and reverse proxy: Nginx
 * Infrastructure: Terraform, DigitalOcean
 * Image registry: Docker Hub
-* CI/CD: GitHub Actions, Newman, Docker image publishing, SSH deployment
+* CI/CD: GitHub Actions
 
 ## Architecture
 

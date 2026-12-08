@@ -1,8 +1,31 @@
-# Expense Tracker API
+# Expense Manager
 
-A REST API for tracking personal expenses, managing recurring payments, and estimating monthly spending against a budget.
+A full-stack application for tracking personal expenses, managing recurring payments, and estimating monthly spending against a budget.
 
-Built with Java 21, Spring Boot, and PostgreSQL. The project includes JWT-based authentication, database migrations, automated tests, and a GitHub Actions CI workflow.
+Built with React, TypeScript, Java 21, Spring Boot, and PostgreSQL. The project includes JWT-based authentication, database migrations, automated tests, and GitHub Actions workflows for CI, Docker image publishing, and deployment.
+
+The application has been deployed to a DigitalOcean Droplet using HTTP. Terraform configuration is included for provisioning the infrastructure.
+
+## Demo
+
+[Spendly Expense Manager - Demo](https://youtu.be/BTykWhWLV1s)
+
+![Spendly sign-in page in light mode](docs/images/spendly-sign-in.png)
+
+## Table of Contents
+
+- [Features](#features)
+- [Technology Stack](#technology-stack)
+- [Architecture](#architecture)
+- [Database Design](#database-design)
+- [Getting Started](#getting-started)
+- [API Documentation](#api-documentation)
+- [API Usage](#api-usage)
+- [Budget Calculation Rules](#budget-calculation-rules)
+- [Testing](#testing)
+- [Continuous Integration and Deployment](#continuous-integration-and-deployment)
+- [Design Decisions](#design-decisions)
+- [Future Improvements](#future-improvements)
 
 ## Features
 
@@ -16,9 +39,16 @@ Built with Java 21, Spring Boot, and PostgreSQL. The project includes JWT-based 
 * Monthly spending estimates, remaining budget balances, and budget usage percentages
 * Request validation and centralized error handling
 * Versioned database migrations with Flyway to track and apply schema changes consistently
-* Docker Compose configuration to run the backend and database together with a reproducible setup
+* Docker Compose configuration to run the frontend, backend, and database together with a reproducible setup
 * Automated unit, controller, integration, and Postman API tests
 * GitHub Actions CI pipeline to automatically build and test changes on pushes and pull requests to `main` and `develop` branches
+* React frontend for managing expenses, recurring payments, and monthly budgets
+* Monthly spending overview with budget estimates and remaining balances
+* Account currency selection during registration and currency-aware amount formatting
+* Light and dark themes
+* Frontend tests with Vitest
+* Docker Hub image publishing and DigitalOcean deployment workflows
+* Terraform configuration for the application server and cloud firewall
 
 ## Technology Stack
 
@@ -30,7 +60,12 @@ Built with Java 21, Spring Boot, and PostgreSQL. The project includes JWT-based 
 * Testing: JUnit, Mockito, MockMvc, Testcontainers, Postman
 * API documentation: OpenAPI
 * Containers: Docker, Docker Compose
-* CI: GitHub Actions, Newman
+* Frontend: React 19, TypeScript, Vite, Lucide icons
+* Frontend testing: Vitest
+* Web server and reverse proxy: Nginx
+* Infrastructure: Terraform, DigitalOcean
+* Image registry: Docker Hub
+* CI/CD: GitHub Actions, Newman, Docker image publishing, SSH deployment
 
 ## Architecture
 
@@ -54,9 +89,43 @@ Controller → Service → Repository → PostgreSQL
 
 Authenticated users access their own expenses, recurring expenses, and budgets.
 
+### Frontend
+
+The React application provides registration, login, expense management, recurring-payment management, and monthly budget views.
+
+Browser requests use relative `/api` URLs. During local frontend development, Vite proxies these requests to the backend. In Docker, Nginx serves the frontend and forwards API requests to the backend container.
+
+```text
+Browser → React frontend
+              ↓ /api
+       Vite proxy or Nginx
+              ↓
+       Spring Boot backend
+              ↓
+          PostgreSQL
+```
+
+The frontend stores the login session in session storage and the theme preference in local storage.
+
+### Project structure
+
+```text
+.
+├── backend/                      # Spring Boot application and Java tests
+├── frontend/                     # React application and frontend tests
+├── api-docs/                     # Checked-in OpenAPI specification
+├── database/                     # Database diagram, schema, and sample data
+├── postman/                      # API collection and environment
+├── infrastructure/terraform/     # DigitalOcean infrastructure configuration
+├── .github/workflows/            # CI, image publishing, and deployment
+├── docker-compose.yml            # Local build and runtime configuration
+└── docker-compose-deployment.yml # Deployment using published images
+```
+
 ## Database Design
 
-### Entity-Relationship Diagram:
+### Entity-Relationship Diagram
+
 ![Database diagram](database/database_diagram.png)
 
 The main entities are:
@@ -82,11 +151,13 @@ The initial migrations create the schema and insert the default categories. Hibe
 ### Prerequisites
 
 **Run the application with Docker:**
+
 - Git
-- Docker with Docker Compose to run the backend and database together. Make sure Docker is running before starting the application
-- Java and Maven do not need to be installed locally for this option
+- Docker with Docker Compose to run the frontend, backend, and database together. Make sure Docker is running before starting the application
+- Java, Maven, and Node.js do not need to be installed locally for this option
 
 **Run Java tests locally:**
+
 - Git
 - JDK 21 to build and run the Java application
 - Docker to run PostgreSQL and the temporary databases used by integration tests
@@ -96,6 +167,7 @@ The project includes the **Maven Wrapper**, so a separate Maven installation is 
 **Test the API manually:**
 
 Choose either:
+
 - **Postman** to import and run the provided collection.
 - **curl** to send requests from a terminal.
 
@@ -133,6 +205,8 @@ openssl rand -hex 32
 
 Copy the generated value into `JWT_SECRET`.
 
+The local Compose configuration requires the four variables shown above. The example environment file also contains Docker Hub placeholders; Docker Hub credentials are not required to build and run the application locally.
+
 ### Start the application
 
 From the repository root:
@@ -143,11 +217,15 @@ docker compose up --build -d --wait
 
 On a fresh database, Flyway creates the schema and inserts the default categories automatically.
 
-The API runs at:
+Once the containers are healthy:
 
-```text
-http://localhost:8080
-```
+| Service | URL |
+|---|---|
+| Web application | http://localhost:3000 |
+| REST API | http://localhost:8080 |
+| Backend health | http://localhost:8080/actuator/health |
+
+Open the web application and register an account to begin tracking expenses.
 
 Check application health:
 
@@ -182,6 +260,29 @@ This permanently deletes all stored users, expenses, recurring expenses, and bud
 docker compose up --build -d --wait
 ```
 
+### Run the frontend in development mode
+
+Use Node.js 22, matching the CI configuration, and npm.
+
+Start the backend and database from the repository root:
+
+```bash
+docker compose up --build -d --wait database backend
+```
+
+In a separate terminal, from the repository root:
+
+```bash
+cd frontend
+npm ci
+cp .env.example .env
+npm run dev
+```
+
+Open the URL printed by Vite, normally `http://127.0.0.1:5173`.
+
+The development proxy forwards `/api` requests to `http://localhost:8080`. To use another backend address, update `API_PROXY_TARGET` in `frontend/.env`.
+
 ## API Documentation
 
 - [OpenAPI specification](api-docs/api-docs.yaml)
@@ -203,6 +304,7 @@ All endpoints below require authentication except registration and login.
 |---|---|---|
 | POST | `/api/auth/register` | Register |
 | POST | `/api/auth/login` | Log in |
+| GET | `/api/users/profile` | Retrieve the authenticated user's username and account currency |
 | GET | `/api/categories` | List categories |
 | POST | `/api/expenses` | Create an expense |
 | GET | `/api/expenses` | List expenses |
@@ -281,9 +383,12 @@ curl -X POST http://localhost:8080/api/auth/register \
     "firstName": "Alice",
     "lastName": "Example",
     "password": "ExamplePassword123!",
-    "email": "alice@example.com"
+    "email": "alice@example.com",
+    "currency": "RON"
   }'
 ```
+
+Currency is required. Supported values are `RON`, `EUR`, `USD`, `GBP`, `CAD`, `AUD`, `CHF`, `JPY`, `PLN`, `BGN`, and `HUF`.
 
 Successful registration returns `201 Created`.
 
@@ -346,7 +451,7 @@ Remaining balances may be negative, and usage may exceed 100%.
 | Remaining monthly budget | 550.00 |
 | Budget usage | 45.00% |
 
-The application does not store currency codes or perform currency conversion.
+The application stores an account currency selected during registration. The frontend formats monetary amounts using that currency. Individual expenses and budgets do not have separate currency codes, and the application does not perform currency conversion.
 
 ## Testing
 
@@ -380,9 +485,22 @@ Run controller tests only:
 ./mvnw -Dtest=ControllerTest test
 ```
 
+### Frontend tests and build
+
+From the repository root:
+
+```bash
+cd frontend
+npm ci
+npm test
+npm run build
+```
+
+Vitest tests cover API helpers and currency formatting. The production build runs TypeScript compilation and generates the frontend assets.
+
 ### Postman tests
 
-Import the provided collection and environment into Postman. Select the imported environment, confirm that baseUrl is set to http://localhost:8080, and start the application before running the collection.
+Import the provided collection and environment into Postman. Select the imported environment, confirm that `baseUrl` is set to `http://localhost:8080`, and start the application before running the collection.
 
 Alternatively, with Node.js and Newman available, run from the repository root:
 
@@ -393,17 +511,20 @@ newman run "postman/Expense Manager API.postman_collection.json" \
 
 The collection creates test data and assumes a fresh test environment. Repeated runs against the same database may encounter existing test users. Use a disposable environment rather than a database containing data you want to preserve.
 
-## Continuous Integration
+## Continuous Integration and Deployment
 
 [View GitHub Actions runs](https://github.com/alexandrastroiu/expense-manager/actions)
 
-The workflow runs on pushes and pull requests targeting `main` or `develop` branches:
+### Continuous integration
 
-1. Sets up Java 21
-2. Runs Maven tests
-3. Builds and starts the application with Docker Compose
-4. Runs the Postman collection through Newman
-5. Removes the CI containers and volumes
+The [CI workflow](.github/workflows/ci.yml) runs on pushes and pull requests targeting `main` or `develop` branches:
+
+1. Sets up Java 21 and runs Maven tests
+2. Sets up Node.js 22 and installs frontend dependencies
+3. Runs frontend tests and builds the frontend
+4. Builds and starts the frontend, backend, and database with Docker Compose
+5. Runs the Postman collection through Newman
+6. Removes the CI containers and volumes, including when earlier steps fail
 
 The current workflow requires these repository settings:
 
@@ -414,7 +535,59 @@ The current workflow requires these repository settings:
 | Secret | `CI_POSTGRES_PASSWORD` |
 | Secret | `CI_JWT_SECRET` |
 
-These settings are used for the temporary test environment in GitHub Actions. The CI pipeline builds and tests the application. Continuous deployment is not configured.
+These settings are used for the temporary test environment in GitHub Actions.
+
+### Docker image publishing
+
+After successful CI for a push to `main`, the [publishing workflow](.github/workflows/publish-images.yml) builds and pushes the backend and frontend images to Docker Hub.
+
+Both images receive a `latest` tag and a tag containing the full tested commit SHA. The workflow records that SHA as a release artifact for deployment.
+
+| Type | Name |
+|---|---|
+| Variable | `DOCKERHUB_USERNAME` |
+| Secret | `DOCKERHUB_TOKEN` |
+
+### DigitalOcean deployment
+
+The application has been deployed to a DigitalOcean Droplet using HTTP.
+
+The [deployment workflow](.github/workflows/cd.yml) is configured to run after successful image publishing, using the `production` GitHub Actions environment. It:
+
+1. Reads and validates the published commit SHA
+2. Checks out the deployment configuration from that commit
+3. Temporarily allows SSH access from the GitHub runner through the cloud firewall
+4. Copies the deployment Compose file to the server
+5. Pulls the images tagged with the tested commit SHA
+6. Starts the containers and waits for health checks
+7. Removes the temporary SSH firewall rule, with cleanup configured to run even after failure
+8. Verifies the application's public health endpoint
+
+Additional GitHub Actions configuration:
+
+| Type | Name | Purpose |
+|---|---|---|
+| Variable | `DO_FIREWALL_ID` | DigitalOcean firewall to update |
+| Variable | `DROPLET_USER` | SSH deployment user |
+| Variable | `APP_URL` | Application base URL for health verification |
+| Secret | `DIGITALOCEAN_TOKEN` | Authorization to update firewall rules |
+| Secret | `DROPLET_SSH_KEY` | Private key for server access |
+| Secret | `DROPLET_KNOWN_HOSTS` | Trusted SSH host key entry |
+| Secret | `DROPLET_HOST` | Server address |
+
+The server must already contain `/opt/expense-manager/.env` with `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `JWT_SECRET`, and `DOCKERHUB_USERNAME`. The workflow supplies `IMAGE_TAG` using the published commit SHA.
+
+The [deployment Compose configuration](docker-compose-deployment.yml) exposes the frontend on port 80. Nginx forwards API and health requests to the backend; the backend and database are not published directly to host ports.
+
+### Infrastructure
+
+[Terraform configuration](infrastructure/terraform/) defines an SSH public key, an Ubuntu 24.04 DigitalOcean Droplet, and a cloud firewall with restricted SSH access and public HTTP/HTTPS rules.
+
+Cloud-init installs Docker and Docker Compose, creates the `deploy` user, and prepares `/opt/expense-manager`.
+
+Before provisioning your own server, configure the Terraform inputs and update the deployment user's SSH public key in `cloud-init.yaml`.
+
+The checked-in Nginx and Compose configuration serves HTTP. Opening port 443 in the firewall does not configure HTTPS; TLS termination must be configured separately.
 
 ## Design Decisions
 
@@ -436,8 +609,7 @@ These settings are used for the temporary test environment in GitHub Actions. Th
 
 ## Future Improvements
 
+- HTTPS support
 - CSV export
 - Spending totals grouped by category
 - Linking recurring payments to recorded expenses to prevent double-counting
-- A frontend for expense management and budget visualization
-- Deployment

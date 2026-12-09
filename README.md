@@ -31,22 +31,18 @@ The application has been deployed to a DigitalOcean Droplet using HTTP. Terrafor
 
 * User registration and login with JWT authentication
 * Password hashing with BCrypt
-* Create, view, update, and delete expenses, recurring expenses, and budgets
 * User-specific data access: users can only access and manage their own records
+* Create, view, update, and delete expenses, recurring expenses, and budgets
 * Search and filter expenses and recurring expenses
 * Pagination and sorting with validated sort fields
-* Daily, weekly, monthly, and yearly recurring payments
 * Monthly spending estimates, remaining budget balances, and budget usage percentages
 * Request validation and centralized error handling
 * Versioned database migrations with Flyway to track and apply schema changes consistently
 * Docker Compose configuration to run the frontend, backend, and database together with a reproducible setup
 * Automated unit, controller, integration, and Postman API tests
-* GitHub Actions CI pipeline to automatically build and test changes on pushes and pull requests to `main` and `develop` branches
-* React frontend for managing expenses, recurring payments, and monthly budgets
-* Monthly spending overview with budget estimates and remaining balances
-* Account currency selection during registration and currency-aware amount formatting
-* Light and dark themes
 * Frontend tests with Vitest
+* React frontend for managing expenses, recurring payments, and monthly budgets
+* GitHub Actions CI pipeline to automatically build and test changes on pushes and pull requests to `main` and `develop` branches
 * Docker Hub image publishing and DigitalOcean deployment workflows
 * Terraform configuration for the application server and cloud firewall
 
@@ -106,21 +102,47 @@ Browser → React frontend
           PostgreSQL
 ```
 
-The frontend stores the login session in session storage and the theme preference in local storage.
+The frontend stores the JWT in browser session storage and the theme preference in local storage.
 
 ### Project structure
 
 ```text
 .
-├── backend/                      # Spring Boot application and Java tests
-├── frontend/                     # React application and frontend tests
-├── api-docs/                     # Checked-in OpenAPI specification
-├── database/                     # Database diagram, schema, and sample data
-├── postman/                      # API collection and environment
-├── infrastructure/terraform/     # DigitalOcean infrastructure configuration
 ├── .github/workflows/            # CI, image publishing, and deployment
-├── docker-compose.yml            # Local build and runtime configuration
-└── docker-compose-deployment.yml # Deployment using published images
+├── api-docs/
+│   └── api-docs.yaml             # Checked-in OpenAPI specification
+├── backend/
+│   ├── .mvn/wrapper/             # Maven Wrapper configuration
+│   ├── src/main/java/com/project/expensemanager/
+│   │                            # Controllers, services, repositories, DTOs,
+│   │                            # entities, mappers, security, and validation
+│   ├── src/main/resources/
+│   │   ├── application.yaml      # Spring Boot configuration
+│   │   └── db/migration/         # Flyway schema and seed migrations
+│   ├── src/test/java/com/project/expensemanager/
+│   │                            # Unit, web-layer, integration, and startup tests
+│   ├── Dockerfile
+│   ├── pom.xml                  # Maven dependencies and build configuration
+│   ├── mvnw                     # Maven Wrapper for macOS/Linux
+│   └── mvnw.cmd                 # Maven Wrapper for Windows
+├── database/                    # Database diagram, SQL schema, and sample data
+├── docs/images/                 # README screenshots
+├── frontend/
+│   ├── public/                  # Static assets
+│   ├── src/                     # React components, API helpers, styles, and tests
+│   ├── .env.example             # Development API proxy configuration example
+│   ├── Dockerfile
+│   ├── index.html               # Frontend HTML entry point
+│   ├── nginx.conf               # Static hosting and backend reverse proxy
+│   ├── package.json             # Dependencies and npm scripts
+│   ├── tsconfig.json            # TypeScript configuration
+│   └── vite.config.ts           # Vite configuration and development proxy
+├── infrastructure/terraform/    # Droplet, firewall, SSH key, and cloud-init setup
+├── postman/                     # API collection and environment
+├── .env.example                 # Application environment configuration example
+├── docker-compose.yml           # Local build and runtime configuration
+├── docker-compose-deployment.yml # Deployment using published images
+└── README.md
 ```
 
 ## Database Design
@@ -588,7 +610,7 @@ Cloud-init installs Docker and Docker Compose, creates the `deploy` user, and pr
 
 Before provisioning your own server, configure the Terraform inputs and update the deployment user's SSH public key in `cloud-init.yaml`.
 
-The checked-in Nginx and Compose configuration serves HTTP. Opening port 443 in the firewall does not configure HTTPS; TLS termination must be configured separately.
+The checked-in Nginx and Compose configuration serves HTTP.
 
 ## Design Decisions
 
